@@ -353,32 +353,7 @@ class _LoanCard extends ConsumerStatefulWidget {
   ConsumerState<_LoanCard> createState() => _LoanCardState();
 }
 
-class _LoanCardState extends ConsumerState<_LoanCard> with SingleTickerProviderStateMixin {
-  late AnimationController _ctrl;
-  late Animation<double> _progressAnim;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final remaining = ref.read(personalLoanRemainingPrincipalProvider(widget.loan.id));
-    final progress  = 1 - (remaining / widget.loan.principal).clamp(0.0, 1.0);
-    _progressAnim   = Tween<double>(begin: 0, end: progress).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic),
-    );
-    _ctrl.forward();
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
+class _LoanCardState extends ConsumerState<_LoanCard> {
 
   void _confirmDelete(BuildContext context, WidgetRef ref) {
     showDialog(
@@ -462,22 +437,59 @@ class _LoanCardState extends ConsumerState<_LoanCard> with SingleTickerProviderS
     final cs          = Theme.of(context).colorScheme;
     final loan        = widget.loan;
     final remaining   = ref.watch(personalLoanRemainingPrincipalProvider(loan.id));
+    final payments    = ref.watch(personalLoanPaymentsProvider(loan.id)).valueOrNull ?? [];
+    final schedule    = ref.watch(personalLoanScheduleProvider(loan.id));
     final emiProgress = ref.watch(personalLoanEmiProgressProvider(loan.id));
-    final progress    = 1 - (remaining / loan.principal).clamp(0.0, 1.0);
+    final totalInterest = schedule.fold<double>(0, (sum, entry) => sum + entry.interest);
+    final paidInterest = payments.fold<double>(0, (sum, payment) => sum + payment.interestComponent);
+    final remainingInterest = (totalInterest - paidInterest).clamp(0.0, double.infinity);
+    final pendingTotal = remaining + remainingInterest;
+    final totalRepayment = loan.principal + totalInterest;
+    final principalPaid = (loan.principal - remaining).clamp(0.0, loan.principal);
+    final interestPaid = paidInterest.clamp(0.0, totalInterest);
+    final paidTotal = principalPaid + interestPaid;
+    final progress = totalRepayment <= 0 ? 0.0 : (paidTotal / totalRepayment).clamp(0.0, 1.0);
+    final principalProgress = totalRepayment <= 0 ? 0.0 : (principalPaid / totalRepayment).clamp(0.0, 1.0);
+    final interestProgress = totalRepayment <= 0 ? 0.0 : (interestPaid / totalRepayment).clamp(0.0, 1.0);
     final statusColor = loanStatusColor(loan.status, cs.primary);
     final isLent      = loan.loanType == PersonalLoanType.lent;
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && (_progressAnim.value - progress).abs() > 0.01) {
-        _progressAnim = Tween<double>(begin: _progressAnim.value, end: progress).animate(
-          CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic),
-        );
-        _ctrl..reset()..forward();
-      }
-    });
-
+    return _buildAlternateCard(
+      context,
+      ref,
+      loan: loan,
+      remaining: remaining,
+      remainingInterest: remainingInterest,
+      pendingTotal: pendingTotal,
+      totalRepayment: totalRepayment,
+      paidTotal: paidTotal,
+      principalProgress: principalProgress,
+      interestProgress: interestProgress,
+      progress: progress,
+      emiProgress: emiProgress,
+      statusColor: statusColor,
+      isLent: isLent,
+    );
+  }
+  Widget _buildAlternateCard(
+    BuildContext context,
+    WidgetRef ref, {
+    required PersonalLoan loan,
+    required double remaining,
+    required double remainingInterest,
+    required double pendingTotal,
+    required double totalRepayment,
+    required double paidTotal,
+    required double principalProgress,
+    required double interestProgress,
+    required double progress,
+    required PersonalLoanEmiProgress emiProgress,
+    required Color statusColor,
+    required bool isLent,
+  }) {
+    final cs = Theme.of(context).colorScheme;
     return Opacity(
-      opacity: widget.muted ? 0.55 : 1.0,
+      opacity: widget.muted ? 0.55 : 1,
       child: GestureDetector(
         onTap: () => context.push('/personal/loans/${loan.id}'),
         child: Container(
@@ -485,71 +497,33 @@ class _LoanCardState extends ConsumerState<_LoanCard> with SingleTickerProviderS
           decoration: appCardDecoration(context, accentColor: statusColor),
           child: Stack(
             children: [
-              Positioned(
-                left: 0, top: 0, bottom: 0,
-                child: Container(
-                  width: 3,
-                  decoration: BoxDecoration(
-                    color: statusColor,
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(AppRadius.xl),
-                      bottomLeft: Radius.circular(AppRadius.xl),
-                    ),
-                  ),
-                ),
-              ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(19, 14, 16, 14),
+                padding: const EdgeInsets.fromLTRB(16, 15, 16, 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
                         Container(
-                          width: 44, height: 44,
-                          decoration: BoxDecoration(
-                            color: statusColor.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(13),
-                          ),
-                          child: Icon(
-                            isLent ? Icons.call_made_rounded : Icons.account_balance_rounded,
-                            size: 20, color: statusColor,
-                          ),
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(color: statusColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
+                          child: Icon(isLent ? Icons.call_made_rounded : Icons.account_balance_rounded, size: 18, color: statusColor),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                loan.title,
-                                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: cs.onSurface),
-                                maxLines: 1, overflow: TextOverflow.ellipsis,
-                              ),
-                              if (loan.lenderBorrowerName != null)
-                                Text(
-                                  loan.lenderBorrowerName!,
-                                  style: TextStyle(fontSize: 11, color: cs.onSurface.withValues(alpha: 0.45)),
-                                ),
-                            ],
-                          ),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(loan.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: cs.onSurface)),
+                            if (loan.lenderBorrowerName != null)
+                              Text(loan.lenderBorrowerName!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11, color: cs.onSurface.withValues(alpha: 0.48))),
+                          ]),
                         ),
                         const SizedBox(width: 8),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              '₹${fmtAmount(remaining)}',
-                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: statusColor),
-                            ),
-                            const SizedBox(height: 3),
-                            _StatusBadge(status: loan.status),
-                          ],
-                        ),
-                        const SizedBox(width: 4),
+                        _StatusBadge(status: loan.status),
                         PopupMenuButton<String>(
                           icon: Icon(Icons.more_vert_rounded, size: 18, color: cs.onSurface.withValues(alpha: 0.4)),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           onSelected: (v) {
                             if (v == 'delete') _confirmDelete(context, ref);
                             if (v == 'delete_recurring') _confirmDeleteRecurring(context, ref);
@@ -557,83 +531,75 @@ class _LoanCardState extends ConsumerState<_LoanCard> with SingleTickerProviderS
                           },
                           itemBuilder: (_) => [
                             if (loan.status == PersonalLoanStatus.active)
-                              const PopupMenuItem(value: 'force_close', child: Row(children: [
-                                Icon(Icons.close_rounded, size: 16, color: Color(0xFFF59E0B)),
-                                SizedBox(width: 10),
-                                Text('Force Close', style: TextStyle(fontSize: 13, color: Color(0xFFF59E0B))),
-                              ])),
+                              const PopupMenuItem(value: 'force_close', child: Text('Force Close')),
                             if (loan.recurringId != null)
-                              const PopupMenuItem(value: 'delete_recurring', child: Row(children: [
-                                Icon(Icons.repeat_rounded, size: 16, color: Color(0xFFF59E0B)),
-                                SizedBox(width: 10),
-                                Text('Delete Recurring', style: TextStyle(fontSize: 13, color: Color(0xFFF59E0B))),
-                              ])),
-                            const PopupMenuItem(value: 'delete', child: Row(children: [
-                              Icon(Icons.delete_outline, size: 16, color: Color(0xFFEF4444)),
-                              SizedBox(width: 10),
-                              Text('Delete Loan', style: TextStyle(fontSize: 13, color: Color(0xFFEF4444))),
-                            ])),
+                              const PopupMenuItem(value: 'delete_recurring', child: Text('Delete Recurring')),
+                            const PopupMenuItem(value: 'delete', child: Text('Delete Loan')),
                           ],
                         ),
                       ],
                     ),
                     const SizedBox(height: 14),
-                    AnimatedBuilder(
-                      animation: _progressAnim,
-                      builder: (_, __) => Column(
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
                         children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: LinearProgressIndicator(
-                              value: _progressAnim.value,
-                              minHeight: 6,
-                              backgroundColor: cs.outline.withValues(alpha: 0.1),
-                              valueColor: AlwaysStoppedAnimation(statusColor),
-                            ),
-                          ),
-                          const SizedBox(height: 7),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                '${(_progressAnim.value * 100).toStringAsFixed(0)}% paid',
-                                style: TextStyle(fontSize: 11, color: cs.onSurface.withValues(alpha: 0.45)),
-                              ),
-                              Text(
-                                '₹${fmtAmount(loan.principal - remaining)} of ₹${fmtAmount(loan.principal)}',
-                                style: TextStyle(fontSize: 11, color: cs.onSurface.withValues(alpha: 0.45)),
-                              ),
-                            ],
-                          ),
+                          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('REMAINING BALANCE', style: TextStyle(fontSize: 9, letterSpacing: 0.5, fontWeight: FontWeight.w600, color: cs.onSurface.withValues(alpha: 0.48))),
+                            const SizedBox(height: 2),
+                            Text('₹${fmtAmount(pendingTotal)}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: statusColor)),
+                          ])),
+                          Container(width: 1, height: 34, color: cs.outline.withValues(alpha: 0.12)),
+                          const SizedBox(width: 12),
+                          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                            Text('Principal  ₹${fmtAmount(remaining)}', style: TextStyle(fontSize: 10, color: cs.onSurface.withValues(alpha: 0.62))),
+                            const SizedBox(height: 5),
+                            Text('Interest  ₹${fmtAmount(remainingInterest)}', style: const TextStyle(fontSize: 10, color: Color(0xFFF59E0B))),
+                          ]),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        if (isLent) ...[
-                          _FooterChip(icon: Icons.call_made_rounded, label: 'Lent ₹${fmtAmount(loan.principal)}'),
-                        ] else ...[
-                          _FooterChip(icon: Icons.payments_outlined,    label: 'EMI ₹${loan.baseEmi.toStringAsFixed(0)}'),
-                          const SizedBox(width: 8),
-                          _FooterChip(
-                            icon: Icons.check_circle_outline_rounded,
-                            label: '${emiProgress.paidCount}/${emiProgress.totalCount} EMIs',
-                          ),
-                        ],
-                        const Spacer(),
-                        if (!isLent && emiProgress.nextDueDate != null)
-                          _FooterChip(
-                            icon: Icons.event_rounded,
-                            label: 'Next: ${DateFormat('dd MMM').format(emiProgress.nextDueDate!)}',
-                          )
-                        else
-                          _FooterChip(
-                            icon: Icons.schedule_rounded,
-                            label: '${loan.tenureMonths}m · ${DateFormat('MMM yy').format(loan.endDate)}',
-                          ),
-                      ],
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(5),
+                      child: SizedBox(
+                        height: 7,
+                        child: LayoutBuilder(builder: (context, constraints) {
+                          final principalWidth = constraints.maxWidth * principalProgress;
+                          final interestWidth = constraints.maxWidth * interestProgress;
+                          return Stack(children: [
+                            Positioned.fill(child: ColoredBox(color: cs.outline.withValues(alpha: 0.1))),
+                            if (principalWidth > 0) Positioned(left: 0, top: 0, bottom: 0, width: principalWidth, child: ColoredBox(color: statusColor)),
+                            if (interestWidth > 0) Positioned(left: principalWidth, top: 0, bottom: 0, width: interestWidth, child: const ColoredBox(color: Color(0xFFF59E0B))),
+                          ]);
+                        }),
+                      ),
                     ),
+                    const SizedBox(height: 6),
+                    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      Text(
+                        '${(progress * 100).toStringAsFixed(0)}% repaid · ${emiProgress.paidCount}/${emiProgress.totalCount} EMIs',
+                        style: TextStyle(fontSize: 10, color: cs.onSurface.withValues(alpha: 0.48)),
+                      ),
+                      Text('₹${fmtAmount(paidTotal)} / ₹${fmtAmount(totalRepayment)}', style: TextStyle(fontSize: 10, color: cs.onSurface.withValues(alpha: 0.48))),
+                    ]),
+                    const SizedBox(height: 11),
+                    if (!isLent)
+                      Row(
+                        children: [
+                          Expanded(child: _FooterChip(icon: Icons.payments_outlined, label: 'EMI ₹${loan.baseEmi.toStringAsFixed(0)}')),
+                          const SizedBox(width: 6),
+                          Expanded(child: _FooterChip(icon: Icons.percent_rounded, label: 'IRR ${loan.annualInterestRate.toStringAsFixed(1)}%')),
+                          if (emiProgress.nextDueDate != null) ...[
+                            const SizedBox(width: 6),
+                            Expanded(child: _FooterChip(icon: Icons.event_rounded, label: 'Next EMI ${DateFormat('dd MMM').format(emiProgress.nextDueDate!)}')),
+                          ],
+                        ],
+                      ),
                   ],
                 ),
               ),
@@ -674,14 +640,30 @@ class _FooterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.45);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 12, color: color),
-        const SizedBox(width: 4),
-        Text(label, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w500)),
-      ],
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: cs.outline.withValues(alpha: 0.1)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 13, color: cs.primary.withValues(alpha: 0.8)),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: cs.onSurface.withValues(alpha: 0.7), fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
