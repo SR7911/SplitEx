@@ -556,9 +556,9 @@ class _LoanCardState extends ConsumerState<_LoanCard> {
                           Container(width: 1, height: 34, color: cs.outline.withValues(alpha: 0.12)),
                           const SizedBox(width: 12),
                           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                            Text('Principal  ₹${fmtAmount(remaining)}', style: TextStyle(fontSize: 10, color: cs.onSurface.withValues(alpha: 0.62))),
-                            const SizedBox(height: 5),
-                            Text('Interest  ₹${fmtAmount(remainingInterest)}', style: const TextStyle(fontSize: 10, color: Color(0xFFF59E0B))),
+                            Text('Principal  ₹${fmtAmount(remaining)}', style: TextStyle(fontSize: 12, color: cs.onSurface.withValues(alpha: 0.68))),
+                            const SizedBox(height: 7),
+                            Text('Interest  ₹${fmtAmount(remainingInterest)}', style: const TextStyle(fontSize: 12, color: Color(0xFFC56A12))),
                           ]),
                         ],
                       ),
@@ -583,9 +583,9 @@ class _LoanCardState extends ConsumerState<_LoanCard> {
                     Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                       Text(
                         '${(progress * 100).toStringAsFixed(0)}% repaid · ${emiProgress.paidCount}/${emiProgress.totalCount} EMIs',
-                        style: TextStyle(fontSize: 10, color: cs.onSurface.withValues(alpha: 0.48)),
+                        style: TextStyle(fontSize: 11, color: cs.onSurface.withValues(alpha: 0.68)),
                       ),
-                      Text('₹${fmtAmount(paidTotal)} / ₹${fmtAmount(totalRepayment)}', style: TextStyle(fontSize: 10, color: cs.onSurface.withValues(alpha: 0.48))),
+                      Text('₹${fmtAmount(paidTotal)} / ₹${fmtAmount(totalRepayment)}', style: TextStyle(fontSize: 11, color: cs.onSurface.withValues(alpha: 0.68))),
                     ]),
                     const SizedBox(height: 11),
                     if (!isLent)
@@ -643,23 +643,23 @@ class _FooterChip extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 8),
       decoration: BoxDecoration(
-        color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: cs.outline.withValues(alpha: 0.1)),
+        color: cs.primary.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cs.primary.withValues(alpha: 0.14)),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 13, color: cs.primary.withValues(alpha: 0.8)),
-          const SizedBox(width: 4),
+          Icon(icon, size: 14, color: cs.primary),
+          const SizedBox(width: 5),
           Flexible(
             child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: cs.onSurface.withValues(alpha: 0.7), fontWeight: FontWeight.w600),
+              style: TextStyle(fontSize: 11, color: cs.onSurface.withValues(alpha: 0.82), fontWeight: FontWeight.w500),
             ),
           ),
         ],
